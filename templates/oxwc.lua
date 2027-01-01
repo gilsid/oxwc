@@ -316,7 +316,7 @@ function oxwc.input.mouse(options) end
 ---@class oxwc.rule
 oxwc.rule = {}
 
----Add a window rule. `class` and `instance` are aliases of `app_id` for oxwm configs
+---Add a window rule. `app_id` and `title` support case-insensitive shell wildcards (`*`, `?`). `class` and `instance` are aliases of `app_id` for oxwm configs
 ---@param rule {app_id: string?, class: string?, title: string?, floating: boolean?, fullscreen: boolean?, focus: boolean?, tag: integer?, width: number?, block_screen_capture: boolean?}
 function oxwc.rule.add(rule) end
 

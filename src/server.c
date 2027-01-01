@@ -1,5 +1,7 @@
+#define _GNU_SOURCE
 #include "oxwc.h"
 #include "config.h"
+#include <fnmatch.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -1038,14 +1040,20 @@ static void togglefloating(oxwc_server *server) {
 	arrange(server);
 }
 
+static bool rule_matches(const char *pattern, const char *value) {
+	if (!pattern) return true;
+	if (!value) return false;
+	return fnmatch(pattern, value, FNM_CASEFOLD) == 0;
+}
+
 static oxwc_window_rule *find_window_rule(oxwc_server *server, owl_window *window) {
 	for (int i = 0; i < server->config.window_rule_count; i++) {
 		oxwc_window_rule *rule = &server->config.window_rules[i];
-		if (rule->app_id && (!window->app_id || strcmp(window->app_id, rule->app_id) != 0))
-			continue;
-		if (rule->title && (!window->title || strcmp(window->title, rule->title) != 0))
-			continue;
 		if (!rule->app_id && !rule->title)
+			continue;
+		if (!rule_matches(rule->app_id, window->app_id))
+			continue;
+		if (!rule_matches(rule->title, window->title))
 			continue;
 		return rule;
 	}
