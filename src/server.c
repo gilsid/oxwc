@@ -1633,6 +1633,7 @@ bool server_init(oxwc_server *server, const char *config_path) {
 	}
 
 	config_init(server, config_path);
+	server->gaps_enabled = server->config.gaps_enabled;
 	ipc_init(server);
 
 	apply_device_config(server);
