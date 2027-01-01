@@ -868,15 +868,15 @@ static void render_windows(owl_display *display, owl_output *output, bool fullsc
         if (window->fullscreen != fullscreen) {
             continue;
         }
-        if (display->render_callback) {
-            display->render_callback(display, window, display->render_callback_data);
-        }
         if (should_block_out(display->current_render_target, window->block_out_from)) {
             owl_render_rect(window->x, window->y, window->width, window->height, 0.0f, 0.0f, 0.0f, 1.0f);
         } else {
             owl_render_surface_tree(display, window->surface,
                                     window->x - window->geometry_x,
                                     window->y - window->geometry_y);
+        }
+        if (display->render_callback) {
+            display->render_callback(display, window, display->render_callback_data);
         }
     }
 }
