@@ -812,12 +812,13 @@ void owl_input_cleanup(owl_display *display) {
 }
 
 static void apply_device_config(owl_display *display, struct libinput_device *device) {
-    if (libinput_device_config_tap_get_finger_count(device) > 0) {
+    bool is_touchpad = libinput_device_config_tap_get_finger_count(device) > 0;
+    if (is_touchpad) {
         libinput_device_config_tap_set_enabled(device,
             display->tap_to_click ? LIBINPUT_CONFIG_TAP_ENABLED : LIBINPUT_CONFIG_TAP_DISABLED);
-    }
-    if (libinput_device_config_scroll_has_natural_scroll(device)) {
-        libinput_device_config_scroll_set_natural_scroll_enabled(device, display->natural_scroll ? 1 : 0);
+        if (libinput_device_config_scroll_has_natural_scroll(device)) {
+            libinput_device_config_scroll_set_natural_scroll_enabled(device, display->natural_scroll ? 1 : 0);
+        }
     }
     if (display->accel_profile && libinput_device_config_accel_is_available(device)) {
         if (strcmp(display->accel_profile, "flat") == 0) {
