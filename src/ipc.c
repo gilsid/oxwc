@@ -105,6 +105,8 @@ static void ipc_send_bar(oxwc_ipc_client *client) {
 	ipc_send(client, line);
 	snprintf(line, sizeof(line), "bar\thide_vacant\t%d", bar->hide_vacant_tags ? 1 : 0);
 	ipc_send(client, line);
+	snprintf(line, sizeof(line), "bar\tshow_title\t%d", bar->show_title ? 1 : 0);
+	ipc_send(client, line);
 
 	const struct { const char *name; oxwc_bar_scheme *scheme; } schemes[] = {
 		{"normal", &bar->scheme_normal},

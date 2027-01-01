@@ -32,6 +32,7 @@ void bar_config_defaults(bar_config *config) {
 	memset(config, 0, sizeof(*config));
 	config->font = strdup("monospace:style=Bold:size=10");
 	config->height = 30;
+	config->show_title = true;
 	set_scheme(&config->scheme_normal, "#c0cbf5", "#1a1b26", "#1a1b26");
 	set_scheme(&config->scheme_selected, "#1a1b26", "#7aa2f7", "#7aa2f7");
 	set_scheme(&config->scheme_occupied, "#c0cbf5", "#414565", "#414565");
@@ -170,6 +171,8 @@ bool bar_config_fetch(bar_config *config) {
 			if (config->height < 10) config->height = 10;
 		} else if (strcmp(key, "hide_vacant") == 0) {
 			config->hide_vacant_tags = atoi(rest) != 0;
+		} else if (strcmp(key, "show_title") == 0) {
+			config->show_title = atoi(rest) != 0;
 		} else if (strcmp(key, "scheme") == 0) {
 			char *name = strsep(&rest, "\t");
 			char *fg = rest ? strsep(&rest, "\t") : NULL;

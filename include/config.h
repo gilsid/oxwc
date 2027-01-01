@@ -152,6 +152,7 @@ typedef struct {
 	bool position_bottom;
 	int height;
 	bool hide_vacant_tags;
+	bool show_title;
 	oxwc_bar_scheme scheme_normal;
 	oxwc_bar_scheme scheme_selected;
 	oxwc_bar_scheme scheme_occupied;

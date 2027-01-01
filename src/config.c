@@ -216,6 +216,7 @@ static void config_set_defaults(oxwc_config *config) {
 	oxwc_bar_config *bar = &config->bar;
 	bar->font = strdup("monospace:style=Bold:size=10");
 	bar->height = 30;
+	bar->show_title = true;
 	set_scheme(&bar->scheme_normal, "#c0cbf5", "#1a1b26", "#1a1b26");
 	set_scheme(&bar->scheme_selected, "#1a1b26", "#7aa2f7", "#7aa2f7");
 	set_scheme(&bar->scheme_occupied, "#c0cbf5", "#414565", "#414565");
@@ -906,6 +907,11 @@ static int l_bar_set_hide_vacant_tags(lua_State *L) {
 	return 0;
 }
 
+static int l_bar_set_show_title(lua_State *L) {
+	cfg(L)->bar.show_title = lua_toboolean(L, 1);
+	return 0;
+}
+
 static int bar_scheme(lua_State *L, oxwc_bar_scheme *scheme) {
 	const char *fg = luaL_checkstring(L, 1);
 	const char *bg = luaL_checkstring(L, 2);
@@ -1111,6 +1117,7 @@ static const luaL_Reg bar_funcs[] = {
 	{"set_position", l_bar_set_position},
 	{"set_height", l_bar_set_height},
 	{"set_hide_vacant_tags", l_bar_set_hide_vacant_tags},
+	{"set_show_title", l_bar_set_show_title},
 	{"set_scheme_normal", l_bar_set_scheme_normal},
 	{"set_scheme_selected", l_bar_set_scheme_selected},
 	{"set_scheme_occupied", l_bar_set_scheme_occupied},

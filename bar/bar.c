@@ -23,7 +23,7 @@
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 
 #define BTN_LEFT 0x110
-#define BAR_PAD 8
+#define BAR_PAD 5
 #define TAG_PAD 7
 #define UNDERLINE_H 2
 #define IPC_RETRY_MS 3000
@@ -372,11 +372,13 @@ static void draw_output(bar_output *output) {
 		draw_text(cr, layout, b->text, right + BAR_PAD, H, b->color, 0);
 	}
 
-	const char *title = output->has_state ? output->title : active_title(bar);
-	int title_x = x + BAR_PAD;
-	int max_width = right - title_x - BAR_PAD;
-	if (title[0] && max_width > 20) {
-		draw_text(cr, layout, title, title_x, H, cfg->scheme_normal.fg, max_width);
+	if (cfg->show_title) {
+		const char *title = output->has_state ? output->title : active_title(bar);
+		int title_x = x + BAR_PAD;
+		int max_width = right - title_x - BAR_PAD;
+		if (title[0] && max_width > 20) {
+			draw_text(cr, layout, title, title_x, H, cfg->scheme_normal.fg, max_width);
+		}
 	}
 
 	g_object_unref(layout);

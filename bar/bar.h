@@ -48,6 +48,7 @@ typedef struct {
 	bool position_bottom;
 	int height;
 	bool hide_vacant_tags;
+	bool show_title;
 	bar_scheme scheme_normal;
 	bar_scheme scheme_selected;
 	bar_scheme scheme_occupied;

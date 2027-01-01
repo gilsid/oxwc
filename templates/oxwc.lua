@@ -388,6 +388,10 @@ function oxwc.bar.set_height(height) end
 ---@param enabled boolean
 function oxwc.bar.set_hide_vacant_tags(enabled) end
 
+---Show or hide the focused window title in the bar. Default true
+---@param enabled boolean
+function oxwc.bar.set_show_title(enabled) end
+
 ---Colors of tags without windows
 ---@param fg string "#rrggbb"
 ---@param bg string "#rrggbb"
