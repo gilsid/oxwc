@@ -347,19 +347,19 @@ function oxwc.scroll.set_default_width(width) end
 ---@param presets number[]
 function oxwc.scroll.set_width_presets(presets) end
 
----Accepted for oxwm compatibility, no effect yet
+---Enable or disable touchpad swipe gestures in scrolling layout. Default true
 ---@param enabled boolean
 function oxwc.scroll.set_gesture_enabled(enabled) end
 
----Accepted for oxwm compatibility, no effect yet
+---Number of fingers for scrolling swipe gestures (2 to 5). Default 3
 ---@param fingers integer
 function oxwc.scroll.set_gesture_fingers(fingers) end
 
----Accepted for oxwm compatibility, no effect yet
+---Multiplier for scrolling swipe gesture distance. Default 2.0
 ---@param speed number
 function oxwc.scroll.set_gesture_speed(speed) end
 
----Accepted for oxwm compatibility, no effect yet
+---Natural gesture direction: swipe right drags the strip right (like Niri). Default false
 ---@param natural boolean
 function oxwc.scroll.set_gesture_natural(natural) end
 

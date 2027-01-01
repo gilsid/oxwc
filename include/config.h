@@ -193,6 +193,11 @@ typedef struct {
 	int num_master;
 	oxwc_float_position floating_position;
 
+	bool gesture_enabled;
+	int gesture_fingers;
+	float gesture_speed;
+	bool gesture_natural;
+
 	char *xkb_layout;
 	char *xkb_variant;
 	char *xkb_options;

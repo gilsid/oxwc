@@ -1295,13 +1295,14 @@ static void on_render_window(owl_display *display, owl_window *window, void *dat
 }
 
 static bool gestures_active(oxwc_server *server) {
-	return server_current_layout(server) == OXWC_LAYOUT_SCROLLING;
+	return server->config.gesture_enabled
+		&& server_current_layout(server) == OXWC_LAYOUT_SCROLLING;
 }
 
 static void on_gesture_begin(owl_display *display, owl_gesture *gesture, void *data) {
 	oxwc_server *server = data;
 
-	if (gesture->fingers == 3 && gestures_active(server)) {
+	if (gesture->fingers == server->config.gesture_fingers && gestures_active(server)) {
 		oxwc_output_state *state = get_active_state(server);
 		if (!state) return;
 		state->gesture_active = true;
@@ -1315,7 +1316,7 @@ static void on_gesture_begin(owl_display *display, owl_gesture *gesture, void *d
 static void on_gesture_update(owl_display *display, owl_gesture *gesture, void *data) {
 	oxwc_server *server = data;
 
-	if (gesture->fingers == 3) {
+	if (gesture->fingers == server->config.gesture_fingers) {
 		oxwc_output_state *state = get_active_state(server);
 		if (!state || !state->output || !state->gesture_active) return;
 
@@ -1331,21 +1332,25 @@ static void on_gesture_update(owl_display *display, owl_gesture *gesture, void *
 			}
 		}
 
-		state->scroll_offset += (int)(gesture->dx * 2.0);
-		state->gesture_cumulative_dx += gesture->dx * 2.0;
+		double speed = server->config.gesture_speed > 0.0f ? server->config.gesture_speed : 2.0;
+		double dir = server->config.gesture_natural ? -1.0 : 1.0;
+		double delta = gesture->dx * speed * dir;
+
+		state->scroll_offset += (int)delta;
+		state->gesture_cumulative_dx += delta;
 
 		uint64_t now = get_time_ms();
 
 		if (state->gesture_history_len < OXWC_GESTURE_HISTORY_SIZE) {
 			state->gesture_history[state->gesture_history_len++] = (oxwc_gesture_event){
-				.dx = gesture->dx * 2.0,
+				.dx = delta,
 				.timestamp_ms = now,
 			};
 		} else {
 			memmove(&state->gesture_history[0], &state->gesture_history[1],
 			        (OXWC_GESTURE_HISTORY_SIZE - 1) * sizeof(oxwc_gesture_event));
 			state->gesture_history[OXWC_GESTURE_HISTORY_SIZE - 1] = (oxwc_gesture_event){
-				.dx = gesture->dx * 2.0,
+				.dx = delta,
 				.timestamp_ms = now,
 			};
 		}
@@ -1393,7 +1398,7 @@ static double calculate_gesture_velocity(oxwc_output_state *state) {
 static void on_gesture_end(owl_display *display, owl_gesture *gesture, void *data) {
 	oxwc_server *server = data;
 
-	if (gesture->fingers == 3) {
+	if (gesture->fingers == server->config.gesture_fingers) {
 		oxwc_output_state *state = get_active_state(server);
 		if (!state || !state->output || !state->gesture_active) return;
 

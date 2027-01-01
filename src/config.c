@@ -201,6 +201,10 @@ static void config_set_defaults(oxwc_config *config) {
 	config->master_factor = 0.55f;
 	config->num_master = 1;
 	config->floating_position = OXWC_FLOAT_CENTER;
+	config->gesture_enabled = true;
+	config->gesture_fingers = 3;
+	config->gesture_speed = 2.0f;
+	config->gesture_natural = false;
 	config->tap_to_click = true;
 	config->natural_scroll = false;
 	config->scroll_factor = 1.0f;
@@ -587,6 +591,30 @@ static int l_set_startup(lua_State *L) {
 }
 
 static int l_noop(lua_State *L) {
+	return 0;
+}
+
+static int l_scroll_set_gesture_enabled(lua_State *L) {
+	cfg(L)->gesture_enabled = lua_toboolean(L, 1);
+	return 0;
+}
+
+static int l_scroll_set_gesture_fingers(lua_State *L) {
+	lua_Integer n = luaL_checkinteger(L, 1);
+	if (n < 2 || n > 5) return luaL_error(L, "gesture fingers must be between 2 and 5");
+	cfg(L)->gesture_fingers = (int)n;
+	return 0;
+}
+
+static int l_scroll_set_gesture_speed(lua_State *L) {
+	lua_Number s = luaL_checknumber(L, 1);
+	if (s <= 0.0) return luaL_error(L, "gesture speed must be positive");
+	cfg(L)->gesture_speed = (float)s;
+	return 0;
+}
+
+static int l_scroll_set_gesture_natural(lua_State *L) {
+	cfg(L)->gesture_natural = lua_toboolean(L, 1);
 	return 0;
 }
 
@@ -1069,10 +1097,10 @@ static const luaL_Reg key_funcs[] = {
 static const luaL_Reg scroll_funcs[] = {
 	{"set_default_width", l_noop},
 	{"set_width_presets", l_noop},
-	{"set_gesture_enabled", l_noop},
-	{"set_gesture_fingers", l_noop},
-	{"set_gesture_speed", l_noop},
-	{"set_gesture_natural", l_noop},
+	{"set_gesture_enabled", l_scroll_set_gesture_enabled},
+	{"set_gesture_fingers", l_scroll_set_gesture_fingers},
+	{"set_gesture_speed", l_scroll_set_gesture_speed},
+	{"set_gesture_natural", l_scroll_set_gesture_natural},
 	{"set_indicator", l_noop},
 	{"set_indicator_width", l_noop},
 	{NULL, NULL},
