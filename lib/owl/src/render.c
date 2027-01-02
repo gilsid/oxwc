@@ -858,6 +858,36 @@ static bool window_on_output(owl_window *window, owl_output *output) {
     return !window->output || window->output == output;
 }
 
+static void render_window_surface(owl_display *display, owl_output *output, owl_window *window) {
+    if (!window->tiled && !window->fullscreen) {
+        owl_render_surface_tree(display, window->surface,
+                                window->x - window->geometry_x,
+                                window->y - window->geometry_y);
+        return;
+    }
+
+    int x1 = (int)lroundf((float)(window->x - render_origin_x) * render_scale);
+    int y1 = (int)lroundf((float)(window->y - render_origin_y) * render_scale);
+    int x2 = x1 + (int)lroundf((float)window->width * render_scale);
+    int y2 = y1 + (int)lroundf((float)window->height * render_scale);
+
+    if (x1 < 0) x1 = 0;
+    if (y1 < 0) y1 = 0;
+    if (x2 > output->pixel_width) x2 = output->pixel_width;
+    if (y2 > output->pixel_height) y2 = output->pixel_height;
+
+    int sw = x2 - x1;
+    int sh = y2 - y1;
+    if (sw <= 0 || sh <= 0) return;
+
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x1, output->pixel_height - y2, sw, sh);
+    owl_render_surface_tree(display, window->surface,
+                            window->x - window->geometry_x,
+                            window->y - window->geometry_y);
+    glDisable(GL_SCISSOR_TEST);
+}
+
 static void render_windows(owl_display *display, owl_output *output, bool fullscreen) {
     owl_window *window;
     wl_list_for_each_reverse(window, &display->windows, link) {
@@ -871,9 +901,7 @@ static void render_windows(owl_display *display, owl_output *output, bool fullsc
         if (should_block_out(display->current_render_target, window->block_out_from)) {
             owl_render_rect(window->x, window->y, window->width, window->height, 0.0f, 0.0f, 0.0f, 1.0f);
         } else {
-            owl_render_surface_tree(display, window->surface,
-                                    window->x - window->geometry_x,
-                                    window->y - window->geometry_y);
+            render_window_surface(display, output, window);
         }
         if (display->render_callback) {
             display->render_callback(display, window, display->render_callback_data);
@@ -1006,9 +1034,7 @@ void owl_render_frame(owl_display *display, owl_output *output) {
                     if (should_block_out(display->current_render_target, sc_window->block_out_from)) {
                         owl_render_rect(sc_window->x, sc_window->y, sc_window->width, sc_window->height, 0.0f, 0.0f, 0.0f, 1.0f);
                     } else {
-                        owl_render_surface_tree(display, sc_window->surface,
-                                                sc_window->x - sc_window->geometry_x,
-                                                sc_window->y - sc_window->geometry_y);
+                        render_window_surface(display, output, sc_window);
                     }
                 }
             }
@@ -1033,9 +1059,7 @@ void owl_render_frame(owl_display *display, owl_output *output) {
             wl_list_for_each_reverse(sc_window, &display->windows, link) {
                 if (sc_window->mapped && sc_window->surface && sc_window->surface->has_content &&
                     window_on_output(sc_window, output)) {
-                    owl_render_surface_tree(display, sc_window->surface,
-                                            sc_window->x - sc_window->geometry_x,
-                                            sc_window->y - sc_window->geometry_y);
+                    render_window_surface(display, output, sc_window);
                 }
             }
 
