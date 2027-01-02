@@ -223,6 +223,8 @@ typedef struct owl_layer_surface {
 	int32_t configured_height;
 	uint32_t pending_serial;
 	bool initial_configure_sent;
+	bool needs_configure;
+	bool needs_arrange;
 } owl_layer_surface;
 
 typedef struct owl_workspace {

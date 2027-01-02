@@ -229,6 +229,11 @@ static owl_layer_surface *find_layer_surface_at(
         y += output->y;
 
         if (px >= x && px < x + w && py >= y && py < y + h) {
+            double local_x, local_y;
+            if (ls->surface->input_region_set &&
+                !owl_surface_tree_at(ls->surface, px - x, py - y, &local_x, &local_y)) {
+                continue;
+            }
             *out_x = x;
             *out_y = y;
             return ls;
@@ -342,6 +347,10 @@ static void update_pointer_focus(owl_display *display) {
     if (surface != display->pointer_focus) {
         owl_seat_set_pointer_focus(display, surface, local_x, local_y);
     }
+}
+
+void owl_pointer_refresh_focus(owl_display *display) {
+    update_pointer_focus(display);
 }
 
 static void pointer_moved(owl_display *display) {

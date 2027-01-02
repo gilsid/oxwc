@@ -546,6 +546,13 @@ static void surface_destroy_handler(struct wl_resource *resource) {
 		child->parent = NULL;
 	}
 
+	if (display->cursor_surface == surface)
+		display->cursor_surface = NULL;
+	if (display->keyboard_focus == surface)
+		display->keyboard_focus = NULL;
+	if (display->pointer_focus == surface)
+		display->pointer_focus = NULL;
+
 	owl_window *window = find_window_for_surface(display, surface);
 	if (window) {
 		window->surface = NULL;
@@ -559,13 +566,6 @@ static void surface_destroy_handler(struct wl_resource *resource) {
 		if (ls->layer_surface_resource)
 			wl_resource_destroy(ls->layer_surface_resource);
 	}
-
-	if (display->cursor_surface == surface)
-		display->cursor_surface = NULL;
-	if (display->keyboard_focus == surface)
-		display->keyboard_focus = NULL;
-	if (display->pointer_focus == surface)
-		display->pointer_focus = NULL;
 
 	if (display->current_drag.origin == surface ||
 	    display->current_drag.icon == surface) {
@@ -780,9 +780,32 @@ static owl_layer_surface *find_layer_surface_for_surface(
 	return NULL;
 }
 
+static void layer_surface_unmap(owl_layer_surface *ls) {
+	owl_display *display = ls->display;
+
+	ls->mapped = false;
+
+	if (ls->surface && display->keyboard_focus == ls->surface) {
+		owl_seat_set_keyboard_focus(display, NULL);
+	}
+
+	owl_invoke_layer_surface_callback(display, OWL_LAYER_SURFACE_EVENT_UNMAP, ls);
+
+	for (int i = display->layer_surface_count - 1; i >= 0 && !display->locked; i--) {
+		owl_layer_surface *other = display->layer_surfaces[i];
+		if (!other->mapped || !other->surface) continue;
+		if (other->keyboard_interactivity != OWL_KEYBOARD_INTERACTIVITY_EXCLUSIVE) continue;
+		owl_seat_set_keyboard_focus(display, other->surface);
+		break;
+	}
+}
+
 static void surface_commit(struct wl_client *client, struct wl_resource *resource) {
 	owl_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
+
+	bool buffer_removed = surface->pending.buffer_attached && !surface->pending.buffer;
+	bool has_frame_callbacks = !wl_list_empty(&surface->pending.frame_callbacks);
 
 	if (surface->pending.buffer_attached) {
 		surface->current.buffer = surface->pending.buffer;
@@ -807,8 +830,24 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 	wl_list_insert_list(&surface->current.frame_callbacks, &surface->pending.frame_callbacks);
 	wl_list_init(&surface->pending.frame_callbacks);
 
+	bool cleared_content = false;
+	if (buffer_removed && surface->has_content) {
+		surface->has_content = false;
+		owl_surface_release_texture(surface);
+		cleared_content = true;
+	}
+
 	owl_layer_surface *ls = find_layer_surface_for_surface(surface->display, surface);
-	if (ls) owl_layer_surface_send_initial_configure(ls);
+	if (ls && ls->mapped && buffer_removed) {
+		ls->initial_configure_sent = false;
+		ls->needs_configure = false;
+		ls->needs_arrange = false;
+		layer_surface_unmap(ls);
+		owl_pointer_refresh_focus(surface->display);
+		owl_display_request_frame(surface->display);
+		return;
+	}
+	if (ls) owl_layer_surface_configure(ls);
 
 	if (surface->current.buffer) {
 		static int pixel_debug = -1;
@@ -859,15 +898,16 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 		owl_layer_surface *layer_surface = find_layer_surface_for_surface(surface->display, surface);
 		if (layer_surface && !layer_surface->mapped) {
 			layer_surface->mapped = true;
+			layer_surface->needs_arrange = false;
 			owl_invoke_layer_surface_callback(surface->display, OWL_LAYER_SURFACE_EVENT_MAP, layer_surface);
 			if (layer_surface->keyboard_interactivity == OWL_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
 				owl_seat_set_keyboard_focus(surface->display, surface);
 			}
 		}
 
-		for (int i = 0; i < surface->display->output_count; i++) {
-			owl_render_frame(surface->display, surface->display->outputs[i]);
-		}
+		owl_display_request_frame(surface->display);
+	} else if (has_frame_callbacks || cleared_content) {
+		owl_display_request_frame(surface->display);
 	}
 }
 
@@ -2835,8 +2875,11 @@ static void layer_surface_set_size(
     ) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
-	surface->width = width;
-	surface->height = height;
+	if (surface->width != (int32_t)width || surface->height != (int32_t)height) {
+		surface->width = width;
+		surface->height = height;
+		surface->needs_configure = true;
+	}
 }
 
 static void layer_surface_set_anchor(
@@ -2846,7 +2889,11 @@ static void layer_surface_set_anchor(
     ) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
-	surface->anchor = anchor;
+	if (surface->anchor != anchor) {
+		surface->anchor = anchor;
+		surface->needs_configure = true;
+		if (surface->exclusive_zone > 0) surface->needs_arrange = true;
+	}
 }
 
 static void layer_surface_set_exclusive_zone(
@@ -2856,7 +2903,11 @@ static void layer_surface_set_exclusive_zone(
     ) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
-	surface->exclusive_zone = zone;
+	if (surface->exclusive_zone != zone) {
+		surface->exclusive_zone = zone;
+		surface->needs_configure = true;
+		surface->needs_arrange = true;
+	}
 }
 
 static void layer_surface_set_margin(
@@ -2869,10 +2920,15 @@ static void layer_surface_set_margin(
     ) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
-	surface->margin_top = top;
-	surface->margin_right = right;
-	surface->margin_bottom = bottom;
-	surface->margin_left = left;
+	if (surface->margin_top != top || surface->margin_right != right ||
+	    surface->margin_bottom != bottom || surface->margin_left != left) {
+		surface->margin_top = top;
+		surface->margin_right = right;
+		surface->margin_bottom = bottom;
+		surface->margin_left = left;
+		surface->needs_configure = true;
+		if (surface->exclusive_zone > 0) surface->needs_arrange = true;
+	}
 }
 
 static void layer_surface_set_keyboard_interactivity(
@@ -2921,7 +2977,10 @@ static void layer_surface_set_layer(
     ) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
-	surface->layer = layer;
+	if (surface->layer != layer) {
+		surface->layer = layer;
+		surface->needs_configure = true;
+	}
 }
 
 static void layer_surface_set_exclusive_edge(
@@ -2948,14 +3007,15 @@ static void layer_surface_destroy_handler(struct wl_resource *resource) {
 	owl_layer_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
 
-	if (surface->mapped) {
-		surface->mapped = false;
-		owl_invoke_layer_surface_callback(surface->display, OWL_LAYER_SURFACE_EVENT_UNMAP, surface);
+	owl_display *display = surface->display;
+	bool was_mapped = surface->mapped;
+
+	if (was_mapped) {
+		layer_surface_unmap(surface);
 	}
 
-	owl_invoke_layer_surface_callback(surface->display, OWL_LAYER_SURFACE_EVENT_DESTROY, surface);
+	owl_invoke_layer_surface_callback(display, OWL_LAYER_SURFACE_EVENT_DESTROY, surface);
 
-	owl_display *display = surface->display;
 	for (int i = 0; i < display->layer_surface_count; i++) {
 		if (display->layer_surfaces[i] == surface) {
 			for (int j = i; j < display->layer_surface_count - 1; j++) {
@@ -2968,6 +3028,11 @@ static void layer_surface_destroy_handler(struct wl_resource *resource) {
 
 	free(surface->namespace);
 	free(surface);
+
+	if (was_mapped) {
+		owl_pointer_refresh_focus(display);
+		owl_display_request_frame(display);
+	}
 }
 
 static void owl_layer_surface_send_configure_impl(
@@ -3109,10 +3174,16 @@ void owl_layer_shell_cleanup(owl_display *display) {
 	}
 }
 
-void owl_layer_surface_send_initial_configure(owl_layer_surface *ls) {
-	if (!ls || ls->initial_configure_sent) return;
+void owl_layer_surface_configure(owl_layer_surface *ls) {
+	if (!ls || (ls->initial_configure_sent && !ls->needs_configure)) return;
 	ls->initial_configure_sent = true;
+	ls->needs_configure = false;
 	owl_layer_surface_send_configure_impl(ls, ls->width, ls->height);
+	if (ls->mapped && ls->needs_arrange) {
+		ls->needs_arrange = false;
+		owl_invoke_layer_surface_callback(ls->display, OWL_LAYER_SURFACE_EVENT_MAP, ls);
+		owl_display_request_frame(ls->display);
+	}
 }
 
 owl_layer_surface **owl_display_get_layer_surfaces(owl_display *display, int *count) {
