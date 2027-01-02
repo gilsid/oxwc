@@ -1156,6 +1156,16 @@ static void on_window_activate_request(owl_display *display, owl_window *window,
 	arrange(server);
 }
 
+static void on_window_geometry(owl_display *display, owl_window *window, void *data) {
+	oxwc_server *server = data;
+	oxwc_toplevel *toplevel = window->user_data;
+	if (!toplevel || !toplevel->is_floating || toplevel->is_fullscreen) return;
+	if (server->cursor_mode == OXWC_CURSOR_RESIZE && server->grabbed == toplevel) return;
+
+	toplevel->float_w = window->width;
+	toplevel->float_h = window->height;
+}
+
 static bool on_key_press(owl_display *display, owl_input *input, void *data) {
 	oxwc_server *server = data;
 	return handle_keybinding(server, input->keysym, input->keysym_base, input->modifiers);
@@ -1645,6 +1655,7 @@ bool server_init(oxwc_server *server, const char *config_path) {
 	owl_set_window_callback(server->display, OWL_WINDOW_EVENT_REQUEST_MOVE, on_window_request_move, server);
 	owl_set_window_callback(server->display, OWL_WINDOW_EVENT_REQUEST_RESIZE, on_window_request_resize, server);
 	owl_set_window_callback(server->display, OWL_WINDOW_EVENT_ACTIVATE_REQUEST, on_window_activate_request, server);
+	owl_set_window_callback(server->display, OWL_WINDOW_EVENT_GEOMETRY, on_window_geometry, server);
 
 	owl_set_input_callback(server->display, OWL_INPUT_EVENT_KEY_PRESS, on_key_press, server);
 	owl_set_input_callback(server->display, OWL_INPUT_EVENT_POINTER_MOTION, on_pointer_motion, server);

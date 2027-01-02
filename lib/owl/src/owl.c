@@ -87,7 +87,7 @@ void owl_set_window_callback(
         owl_window_callback callback,
         void *data
     ) {
-	if (!display || type < 0 || type > OWL_WINDOW_EVENT_REQUEST_RESIZE) return;
+	if (!display || type < 0 || type > OWL_WINDOW_EVENT_GEOMETRY) return;
 
 	int count = display->window_callback_count[type];
 	if (count >= OWL_MAX_CALLBACKS) return;
@@ -178,7 +178,7 @@ void owl_set_gesture_callback(
 }
 
 void owl_invoke_window_callback(owl_display *display, owl_window_event type, owl_window *window) {
-	if (!display || type < 0 || type > OWL_WINDOW_EVENT_REQUEST_RESIZE) return;
+	if (!display || type < 0 || type > OWL_WINDOW_EVENT_GEOMETRY) return;
 
 	int count = display->window_callback_count[type];
 	for (int i = 0; i < count; i++) {
@@ -800,6 +800,26 @@ static void layer_surface_unmap(owl_layer_surface *ls) {
 	}
 }
 
+static bool window_sync_floating_size(owl_window *window, owl_surface *surface) {
+	if (!window || !window->mapped || !window->xdg_toplevel_resource) return false;
+	if (window->tiled || window->fullscreen || window->pending_configure) return false;
+	if (!surface->has_content) return false;
+
+	int actual_w = window->geometry_width;
+	int actual_h = window->geometry_height;
+	if (actual_w <= 0 || actual_h <= 0) {
+		owl_surface_get_size(surface, &actual_w, &actual_h);
+	}
+	if (actual_w <= 0 || actual_h <= 0) return false;
+	if (actual_w == window->width && actual_h == window->height) return false;
+
+	window->width = actual_w;
+	window->height = actual_h;
+	owl_invoke_window_callback(surface->display, OWL_WINDOW_EVENT_GEOMETRY, window);
+	owl_pointer_refresh_focus(surface->display);
+	return true;
+}
+
 static void surface_commit(struct wl_client *client, struct wl_resource *resource) {
 	owl_surface *surface = wl_resource_get_user_data(resource);
 	if (!surface) return;
@@ -878,7 +898,12 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 		owl_window *window = find_window_for_surface(surface->display, surface);
 		if (window && window->xdg_toplevel_resource && !window->mapped) {
 			if (window->width == 0 && window->height == 0) {
-				owl_surface_get_size(surface, &window->width, &window->height);
+				if (window->geometry_width > 0 && window->geometry_height > 0) {
+					window->width = window->geometry_width;
+					window->height = window->geometry_height;
+				} else {
+					owl_surface_get_size(surface, &window->width, &window->height);
+				}
 			}
 			debug("MAP   window=%p app_id=%s title=\"%s\" pos=(%d,%d) size=(%dx%d) "
 			      "buffer=(%dx%d) geom=(%d,%d %dx%d) render_at=(%d,%d)\n",
@@ -893,6 +918,8 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 		} else if (window && window->popup && !window->mapped) {
 			window->mapped = true;
 			window->popup->mapped = true;
+		} else {
+			window_sync_floating_size(window, surface);
 		}
 
 		owl_layer_surface *layer_surface = find_layer_surface_for_surface(surface->display, surface);
@@ -906,8 +933,12 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 		}
 
 		owl_display_request_frame(surface->display);
-	} else if (has_frame_callbacks || cleared_content) {
-		owl_display_request_frame(surface->display);
+	} else {
+		owl_window *window = find_window_for_surface(surface->display, surface);
+		bool resized = window_sync_floating_size(window, surface);
+		if (has_frame_callbacks || cleared_content || resized) {
+			owl_display_request_frame(surface->display);
+		}
 	}
 }
 
