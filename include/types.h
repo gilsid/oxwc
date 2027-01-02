@@ -63,6 +63,7 @@ typedef struct {
 	oxwc_layout layout;
 	float mfact;
 	int nmaster;
+	int scroll_offset;
 } oxwc_tag_state;
 
 typedef struct {

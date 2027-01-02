@@ -349,7 +349,8 @@ static void update_pointer_focus(owl_display *display) {
     }
 }
 
-void owl_pointer_refresh_focus(owl_display *display) {
+void owl_display_refresh_pointer_focus(owl_display *display) {
+    if (!display) return;
     update_pointer_focus(display);
 }
 
@@ -501,6 +502,9 @@ static void pointer_button(
     if (display->current_drag.active && state == LIBINPUT_BUTTON_STATE_RELEASED) {
         owl_drag_drop(display);
     } else {
+        if (state == LIBINPUT_BUTTON_STATE_PRESSED && !display->current_drag.active) {
+            update_pointer_focus(display);
+        }
         uint32_t wl_state = state == LIBINPUT_BUTTON_STATE_PRESSED
             ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED;
         owl_seat_send_pointer_button(display, button, wl_state);

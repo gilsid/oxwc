@@ -35,6 +35,7 @@ static void set_floating(oxwc_server *server, oxwc_toplevel *t, bool floating);
 static void update_workspace_states(oxwc_server *server);
 static void update_workspace_clients(oxwc_server *server);
 static void broadcast_layout(oxwc_server *server);
+static oxwc_focus_entry *focus_stack_get_previous_on(oxwc_server *server, owl_output *output);
 
 static uint64_t get_time_ms(void) {
 	struct timespec ts;
@@ -186,11 +187,12 @@ static int anim_tick(void *data) {
 		if (diff < SPRING_EPSILON) {
 			state->scroll_offset = (int)state->scroll_anim.to;
 			anim_stop(state);
+			arrange_output(server, state->output, false);
+			owl_display_refresh_pointer_focus(server->display);
 		} else {
 			state->scroll_offset = (int)pos;
+			arrange_output(server, state->output, false);
 		}
-
-		arrange_output(server, state->output, false);
 	}
 
 	if (any_active) {
@@ -524,7 +526,9 @@ void server_broadcast_outputs(oxwc_server *server, bool force) {
 
 void arrange(oxwc_server *server) {
 	arrange_all(server);
+	owl_display_refresh_pointer_focus(server->display);
 	server_broadcast_outputs(server, false);
+	owl_display_request_frame(server->display);
 }
 
 static void set_child_env(oxwc_server *server) {
@@ -619,30 +623,70 @@ static void set_active_output(oxwc_server *server, owl_output *output) {
 	server_broadcast_outputs(server, false);
 }
 
-static void focus_first_visible(oxwc_server *server) {
-	oxwc_output_state *state = get_active_state(server);
-	if (state && state->focused && is_focusable_on(state->focused, server->active_output)) {
-		owl_window_focus(state->focused->window);
-		return;
-	}
+static void restore_focus_on(oxwc_server *server, oxwc_output_state *state) {
+	if (!state || !state->output) return;
+	owl_output *output = state->output;
+	bool active = output == server->active_output;
+
+	oxwc_toplevel *target = NULL;
 	for (oxwc_toplevel *t = server->toplevels; t; t = t->next) {
-		if (is_focusable_on(t, server->active_output)) {
-			toplevel_focus(t);
-			return;
+		if (t->output == output && is_visible(t) && t->is_fullscreen) {
+			target = t;
+			break;
 		}
 	}
-	if (state) state->focused = NULL;
+	if (!target && state->focused && state->focused->output == output && is_visible(state->focused)) {
+		target = state->focused;
+	}
+	if (!target) {
+		oxwc_focus_entry *entry = focus_stack_get_previous_on(server, output);
+		if (entry) target = entry->toplevel;
+	}
+	if (!target) {
+		for (oxwc_toplevel *t = server->toplevels; t; t = t->next) {
+			if (t->output == output && is_visible(t)) {
+				target = t;
+				break;
+			}
+		}
+	}
+
+	if (target) {
+		if (active) {
+			toplevel_focus(target);
+		} else {
+			state->focused = target;
+		}
+		return;
+	}
+
+	state->focused = NULL;
+	if (active) {
+		owl_display_unfocus(server->display);
+		server_broadcast_outputs(server, false);
+	}
+}
+
+static void focus_first_visible(oxwc_server *server) {
+	restore_focus_on(server, get_active_state(server));
 }
 
 static void set_output_tagset(oxwc_server *server, oxwc_output_state *state, unsigned int tagset) {
 	if (!state) return;
 	tagset &= all_tags_mask(server);
 	if (!tagset || tagset == state->tagset) return;
+
+	tag_state_on(server, state)->scroll_offset = state->scroll_offset;
+	anim_stop(state);
+
 	state->prev_tagset = state->tagset;
 	state->tagset = tagset;
+	state->scroll_offset = tag_state_on(server, state)->scroll_offset;
+	server->hovered = NULL;
+
 	update_workspace_states(server);
+	restore_focus_on(server, state);
 	arrange(server);
-	focus_first_visible(server);
 	broadcast_layout(server);
 }
 
@@ -688,13 +732,13 @@ static void move_to_tag(oxwc_server *server, int tag_idx) {
 	oxwc_toplevel *focused = get_focused(server);
 	if (!focused) return;
 	focused->tags = 1u << tag_idx;
-	arrange(server);
-	update_workspace_clients(server);
 	if (!is_visible(focused)) {
 		oxwc_output_state *state = get_output_state(server, focused->output);
 		if (state) state->focused = NULL;
-		focus_first_visible(server);
+		restore_focus_on(server, state);
 	}
+	arrange(server);
+	update_workspace_clients(server);
 }
 
 static void toggle_view_tag(oxwc_server *server, int tag_idx) {
@@ -714,6 +758,11 @@ static void toggle_tag(oxwc_server *server, int tag_idx) {
 	unsigned int newtags = focused->tags ^ (1u << tag_idx);
 	if (newtags) {
 		focused->tags = newtags;
+		if (!is_visible(focused)) {
+			oxwc_output_state *state = get_output_state(server, focused->output);
+			if (state) state->focused = NULL;
+			restore_focus_on(server, state);
+		}
 		arrange(server);
 		update_workspace_clients(server);
 	}
@@ -725,6 +774,7 @@ static void focus_next(oxwc_server *server) {
 		focus_first_visible(server);
 		return;
 	}
+	if (focused->is_fullscreen) return;
 	oxwc_toplevel *target = NULL;
 	for (oxwc_toplevel *t = focused->next; t; t = t->next) {
 		if (is_focusable_on(t, focused->output)) { target = t; break; }
@@ -746,6 +796,7 @@ static void focus_prev(oxwc_server *server) {
 		focus_first_visible(server);
 		return;
 	}
+	if (focused->is_fullscreen) return;
 	oxwc_toplevel *target = NULL;
 	for (oxwc_toplevel *t = focused->prev; t; t = t->prev) {
 		if (is_focusable_on(t, focused->output)) { target = t; break; }
@@ -1459,8 +1510,7 @@ static void on_gesture_end(owl_display *display, owl_gesture *gesture, void *dat
 
 		if (best_snap < 0) best_snap = 0;
 
-		state->focused = best;
-		owl_window_focus(best->window);
+		toplevel_focus(best);
 
 		anim_start(state, server, state->scroll_offset, best_snap, velocity);
 	}
@@ -1766,10 +1816,10 @@ static void focus_stack_push(oxwc_server *server, oxwc_toplevel *toplevel) {
 	};
 }
 
-static oxwc_focus_entry *focus_stack_get_previous(oxwc_server *server) {
+static oxwc_focus_entry *focus_stack_get_previous_on(oxwc_server *server, owl_output *output) {
 	for (int i = server->focus_stack_len - 1; i >= 0; i--) {
 		oxwc_focus_entry *entry = &server->focus_stack[i];
-		if (entry->toplevel && is_visible(entry->toplevel)) {
+		if (entry->toplevel && entry->toplevel->output == output && is_visible(entry->toplevel)) {
 			return entry;
 		}
 	}
@@ -1821,18 +1871,10 @@ void toplevel_destroy(oxwc_toplevel *toplevel) {
 
 	oxwc_server *server = toplevel->server;
 	oxwc_output_state *state = get_output_state(server, toplevel->output);
+	bool was_focused = state && state->focused == toplevel;
 
 	int saved_scroll = focus_stack_remove(server, toplevel);
 
-	if (state && state->focused == toplevel) {
-		state->focused = NULL;
-		oxwc_focus_entry *entry = focus_stack_get_previous(server);
-		if (entry && entry->toplevel->output == toplevel->output) {
-			state->focused = entry->toplevel;
-			state->scroll_offset = saved_scroll;
-			owl_window_focus(entry->toplevel->window);
-		}
-	}
 	for (int i = 0; i < server->output_count; i++) {
 		if (server->output_states[i].gesture_start_focused == toplevel) {
 			server->output_states[i].gesture_start_focused = NULL;
@@ -1845,8 +1887,17 @@ void toplevel_destroy(oxwc_toplevel *toplevel) {
 	if (server->hovered == toplevel) server->hovered = NULL;
 
 	list_unlink(server, toplevel);
-
 	server->toplevel_count--;
+
+	if (was_focused) {
+		state->focused = NULL;
+		oxwc_focus_entry *entry = focus_stack_get_previous_on(server, toplevel->output);
+		if (entry) {
+			state->scroll_offset = saved_scroll;
+		}
+		restore_focus_on(server, state);
+	}
+
 	free(toplevel);
 }
 

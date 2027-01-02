@@ -261,6 +261,8 @@ owl_output *owl_output_at(owl_display *display, int x, int y);
 owl_layer_surface **owl_display_get_layer_surfaces(owl_display *display, int *count);
 struct wl_event_loop *owl_display_get_event_loop(owl_display *display);
 void owl_display_request_frame(owl_display *display);
+void owl_display_unfocus(owl_display *display);
+void owl_display_refresh_pointer_focus(owl_display *display);
 
 void owl_window_focus(owl_window *window);
 void owl_window_move(owl_window *window, int x, int y);

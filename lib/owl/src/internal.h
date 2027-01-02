@@ -582,7 +582,6 @@ void owl_layer_surface_configure(owl_layer_surface *ls);
 void owl_seat_init(owl_display *display);
 void owl_seat_cleanup(owl_display *display);
 void owl_seat_set_keyboard_focus(owl_display *display, owl_surface *surface);
-void owl_pointer_refresh_focus(owl_display *display);
 void owl_seat_set_pointer_focus(
         owl_display *display,
         owl_surface *surface,
@@ -732,6 +731,7 @@ void owl_xwayland_cleanup(owl_display *display);
 void owl_xwayland_surface_committed(owl_display *display, owl_surface *surface);
 void owl_xwayland_surface_destroyed(owl_display *display, owl_surface *surface);
 void owl_xwayland_window_focus(owl_window *window);
+void owl_xwayland_unfocus(owl_display *display);
 void owl_xwayland_window_configure(
         owl_window *window,
         int x,

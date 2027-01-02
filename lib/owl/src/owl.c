@@ -816,7 +816,7 @@ static bool window_sync_floating_size(owl_window *window, owl_surface *surface) 
 	window->width = actual_w;
 	window->height = actual_h;
 	owl_invoke_window_callback(surface->display, OWL_WINDOW_EVENT_GEOMETRY, window);
-	owl_pointer_refresh_focus(surface->display);
+	owl_display_refresh_pointer_focus(surface->display);
 	return true;
 }
 
@@ -863,7 +863,7 @@ static void surface_commit(struct wl_client *client, struct wl_resource *resourc
 		ls->needs_configure = false;
 		ls->needs_arrange = false;
 		layer_surface_unmap(ls);
-		owl_pointer_refresh_focus(surface->display);
+		owl_display_refresh_pointer_focus(surface->display);
 		owl_display_request_frame(surface->display);
 		return;
 	}
@@ -1865,6 +1865,33 @@ void owl_window_focus(owl_window *window) {
 
 	if (window->surface && !window->display->popup_grab) {
 		owl_seat_set_keyboard_focus(window->display, window->surface);
+	}
+}
+
+void owl_display_unfocus(owl_display *display) {
+	if (!display) return;
+
+	if (display->popup_grab) {
+		owl_popup_dismiss_grab(display);
+	}
+
+	owl_window *window;
+	wl_list_for_each(window, &display->windows, link) {
+		if (window->focused) {
+			window->focused = false;
+			owl_invoke_window_callback(display, OWL_WINDOW_EVENT_UNFOCUS, window);
+			owl_xdg_toplevel_send_configure(window, window->width, window->height);
+			owl_foreign_toplevel_update_state(display, window);
+		}
+	}
+
+	owl_xwayland_unfocus(display);
+
+	if (display->keyboard_focus && !display->locked) {
+		owl_layer_surface *ls = find_layer_surface_for_surface(display, display->keyboard_focus);
+		if (!ls || ls->keyboard_interactivity != OWL_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
+			owl_seat_set_keyboard_focus(display, NULL);
+		}
 	}
 }
 
@@ -3061,7 +3088,7 @@ static void layer_surface_destroy_handler(struct wl_resource *resource) {
 	free(surface);
 
 	if (was_mapped) {
-		owl_pointer_refresh_focus(display);
+		owl_display_refresh_pointer_focus(display);
 		owl_display_request_frame(display);
 	}
 }

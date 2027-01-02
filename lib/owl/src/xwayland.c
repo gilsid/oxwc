@@ -466,6 +466,19 @@ void owl_xwayland_window_focus(owl_window *window) {
 	xcb_flush(xwayland->xcb);
 }
 
+void owl_xwayland_unfocus(owl_display *display) {
+	owl_xwayland *xwayland = display->xwayland;
+	if (!xwayland || !xwayland->xcb) return;
+
+	xcb_window_t none = XCB_WINDOW_NONE;
+	xcb_set_input_focus(xwayland->xcb, XCB_INPUT_FOCUS_POINTER_ROOT,
+	                    XCB_INPUT_FOCUS_NONE, XCB_CURRENT_TIME);
+	xcb_change_property(xwayland->xcb, XCB_PROP_MODE_REPLACE, xwayland->root,
+	                    xwayland->atoms[ATOM_NET_ACTIVE_WINDOW], XCB_ATOM_WINDOW, 32, 1,
+	                    &none);
+	xcb_flush(xwayland->xcb);
+}
+
 /**
  * icccm 4.1.5, tell the client where it really is when it didn't get what it
  * asked for. without this wine clips the cursor to the wrong monitor
